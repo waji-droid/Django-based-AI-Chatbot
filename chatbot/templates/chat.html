@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ChatGPT Style Chat</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        :root {
+            color-scheme: dark;
+        }
+
+        body {
+            font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+            background: #343541;
+        }
+
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+                transform: translateY(4px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .message {
+            animation: fadeIn 0.25s ease;
+        }
+
+        .sidebar-scroll::-webkit-scrollbar,
+        #chat-messages::-webkit-scrollbar,
+        #user-input::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+
+        .sidebar-scroll::-webkit-scrollbar-thumb,
+        #chat-messages::-webkit-scrollbar-thumb,
+        #user-input::-webkit-scrollbar-thumb {
+            background-color: rgba(255, 255, 255, 0.1);
+            border-radius: 9999px;
+        }
+
+        .sidebar-scroll::-webkit-scrollbar-track,
+        #chat-messages::-webkit-scrollbar-track,
+        #user-input::-webkit-scrollbar-track {
+            background-color: transparent;
+        }
+
+        .typing-indicator {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .typing-indicator span {
+            width: 8px;
+            height: 8px;
+            border-radius: 9999px;
+            background-color: rgba(255, 255, 255, 0.6);
+            animation: typing 1.4s infinite ease-in-out;
+        }
+
+        .typing-indicator span:nth-child(2) {
+            animation-delay: 0.2s;
+        }
+
+        .typing-indicator span:nth-child(3) {
+            animation-delay: 0.4s;
+        }
+
+        @keyframes typing {
+            0%, 60%, 100% {
+                transform: translateY(0);
+                opacity: 0.5;
+            }
+            30% {
+                transform: translateY(-4px);
+                opacity: 1;
+            }
+        }
+
+        #user-input {
+            resize: none;
+            min-height: 60px;
+            max-height: 200px;
+        }
+
+        button:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+    </style>
+</head>
+<body class="h-screen overflow-hidden text-gray-200">
+    <div class="flex h-full">
+        <aside class="hidden md:flex w-64 flex-col bg-[#202123] border-r border-[#2A2B32]">
+            <div class="px-4 pt-4">
+                <form action="{% url 'new_chat' %}" method="post" class="inline-flex w-full">
+                    {% csrf_token %}
+                    <button type="submit" class="inline-flex w-full items-center justify-start gap-2 rounded-lg border border-white/10 bg-transparent px-3 py-2 text-sm font-medium text-gray-200 transition hover:bg-white/5">
+                        <span class="inline-flex h-6 w-6 items-center justify-center rounded-full bg-white/10 text-lg leading-none">+</span>
+                        New chat
+                    </button>
+                </form>
+            </div>
+            <div class="mt-4 flex-1 overflow-y-auto sidebar-scroll px-2">
+                <p class="px-2 text-xs uppercase tracking-wide text-gray-500">Recent</p>
+                <div class="mt-3 space-y-2">
+                    {% for conversation in conversations %}
+                        <a
+                            href="{% url 'index' %}?session={{ conversation.id }}"
+                            data-session-id="{{ conversation.id }}"
+                            class="block rounded-lg px-3 py-2 text-sm transition {% if conversation.id == selected_conversation.id %}bg-white/10 text-gray-100{% else %}text-gray-400 hover:bg-white/5 hover:text-gray-100{% endif %}"
+                        >
+                            <span class="conversation-title line-clamp-1">{{ conversation.title|default:'New chat' }}</span>
+                            <span class="conversation-timestamp text-xs text-gray-500">{{ conversation.updated_at|date:"M j, H:i" }}</span>
+                        </a>
+                    {% empty %}
+                        <p class="rounded-lg px-3 py-2 text-sm text-gray-500">No conversations yet</p>
+                    {% endfor %}
+                </div>
+            </div>
+            <div class="border-t border-[#2A2B32] px-4 py-4">
+                <div class="space-y-4">
+                    <div class="flex items-center gap-3 text-sm text-gray-300">
+                        <div class="flex h-9 w-9 items-center justify-center rounded-full bg-[#2A2B32] text-gray-200 font-semibold uppercase">
+                            {{ request.user.get_username|slice:":1"|default:"U" }}
+                        </div>
+                        <div>
+                            <p class="font-semibold text-gray-100">{{ request.user.get_username }}</p>
+                            <p class="text-xs text-gray-500">Signed in</p>
+                        </div>
+                    </div>
+                    <form action="{% url 'logout' %}" method="post" class="flex">
+                        {% csrf_token %}
+                        <button type="submit" class="w-full rounded-lg border border-white/10 px-3 py-2 text-center text-sm font-medium text-gray-200 transition hover:bg-white/5">
+                            Log out
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </aside>
+
+        <div class="flex flex-1 flex-col overflow-hidden">
+            <header class="flex-shrink-0 border-b border-[#2A2B32] bg-[#343541] bg-opacity-95 backdrop-blur">
+                <div class="relative flex w-full items-center px-4 py-[30px]">
+                    <span class="text-sm text-gray-400">{{ request.user.get_username }}</span>
+                    <h1 id="conversation-title" class="absolute left-1/2 -translate-x-1/2 text-lg font-medium text-gray-200">{{ selected_conversation.title|default:'New chat' }}</h1>
+                    <div class="absolute right-4 flex h-10 w-10 items-center justify-center rounded-full bg-[#5436DA] text-white">
+                        <svg class="h-6 w-6" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+                            <path d="M16 4L7 9v10l9 5 9-5V9l-9-5z" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                            <path d="M7 9l9 5 9-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                            <path d="M16 14v10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                        </svg>
+                    </div>
+                </div>
+            </header>
+
+            <main id="chat-messages" class="flex-1 overflow-y-auto bg-[#343541]">
+                {% if messages %}
+                    <div class="mx-auto w-full max-w-3xl px-4 pt-4">
+                        <div class="space-y-2">
+                            {% for message in messages %}
+                                <div class="rounded-xl border border-white/10 bg-white/10 px-4 py-3 text-sm text-gray-100 shadow">
+                                    {{ message }}
+                                </div>
+                            {% endfor %}
+                        </div>
+                    </div>
+                {% endif %}
+                {% if conversation_messages %}
+                    {% for chat_message in conversation_messages %}
+                        {% if chat_message.sender == 'user' %}
+                            <div class="message w-full border-b border-[#2A2B32]/60 bg-[#343541]">
+                                <div class="mx-auto flex w-full max-w-3xl gap-4 px-4 py-6">
+                                    <div class="flex h-8 w-8 items-center justify-center rounded-full bg-emerald-500 text-sm font-semibold text-white">You</div>
+                                    <div class="flex-1 whitespace-pre-wrap text-base leading-7 text-gray-100 -ml-[5px]">
+                                        {{ chat_message.content|linebreaksbr }}
+                                    </div>
+                                </div>
+                            </div>
+                        {% else %}
+                            <div class="message w-full border-b border-[#2A2B32]/60 bg-[#444654]">
+                                <div class="mx-auto flex w-full max-w-3xl px-4 py-6">
+                                    <div class="flex-1 whitespace-pre-wrap text-base leading-7 text-gray-100 -ml-[10px]">
+                                        {{ chat_message.content|linebreaksbr }}
+                                    </div>
+                                </div>
+                            </div>
+                        {% endif %}
+                    {% endfor %}
+                {% else %}
+                    <div class="message w-full border-b border-[#2A2B32]/60 bg-[#444654]">
+                        <div class="mx-auto flex w-full max-w-3xl px-4 py-6">
+                            <div class="flex-1 whitespace-pre-wrap text-base leading-7 text-gray-100 -ml-[10px]">
+                                Hello It's Wajih ! ! ! Ask me anything and I'll do my best to help
+                            </div>
+                        </div>
+                    </div>
+                {% endif %}
+
+                <div id="typing-indicator" class="message hidden w-full border-b border-[#2A2B32]/60 bg-[#444654]">
+                    <div class="mx-auto flex w-full max-w-3xl px-4 py-6">
+                        <div class="flex-1">
+                            <div class="typing-indicator">
+                                <span></span>
+                                <span></span>
+                                <span></span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </main>
+
+            <footer class="flex-shrink-0 border-t border-[#2A2B32] bg-[#343541]/95 backdrop-blur">
+                <div class="mx-auto w-full max-w-3xl px-4 pb-6 pt-6">
+                    <form
+                        id="chat-form"
+                        class="relative"
+                        data-session-id="{{ selected_conversation.id }}"
+                        data-endpoint="{% url 'chat' %}"
+                    >
+                        {% csrf_token %}
+                        <textarea
+                            id="user-input"
+                            placeholder="Send a message."
+                            class="w-full rounded-3xl border border-white/10 bg-[#40414F] px-4 py-4 pr-14 text-sm text-gray-100 shadow-lg outline-none transition focus:border-white/20 focus:shadow-xl"
+                            autocomplete="off"
+                        ></textarea>
+                        <button
+                            type="submit"
+                            class="absolute bottom-3 right-3 inline-flex h-8 w-8 items-center justify-center rounded-full bg-[#19C37D] text-white transition hover:bg-[#15a86b] focus:outline-none focus:ring-2 focus:ring-white/30"
+                            aria-label="Send message"
+                        >
+                            <!-- <svg class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
+                                <path d="M2.94 2.94a1.5 1.5 0 012.2-.14l11 9.5a1.5 1.5 0 01-1.62 2.48l-4.6-1.34a.25.25 0 00-.3.3l1.34 4.6a1.5 1.5 0 01-2.48 1.62l-9.5-11a1.5 1.5 0 01-.14-2.2l3.1-3.1z" />
+                            </svg> -->
+                            <a href="#" onclick="sendMessage()">
+                                <svg class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
+                                  <path d="M2.94 17.06a1 1 0 001.12.22l13-5.5a1 1 0 000-1.84l-13-5.5A1 1 0 002 5.33v3.84a.5.5 0 00.4.49l9.1 1.34a.25.25 0 010 .5l-9.1 1.34a.5.5 0 00-.4.49v3.84a1 1 0 00.34.79z" />
+                                </svg>
+                              </a>
+                              
+                        </button>
+                    </form>
+                    <p class="mt-4 text-center text-xs text-gray-500">ChatGPT-inspired interface for your Django chatbot experience.</p>
+                </div>
+            </footer>
+        </div>
+    </div>
+
+    <script>
+        const chatMessages = document.getElementById('chat-messages');
+        const chatForm = document.getElementById('chat-form');
+        const userInput = document.getElementById('user-input');
+        const typingIndicator = document.getElementById('typing-indicator');
+        const headerTitle = document.getElementById('conversation-title');
+
+        const chatEndpoint = chatForm.dataset.endpoint;
+        let sessionId = chatForm.dataset.sessionId;
+
+        let messageCount = 0;
+
+        function getCookie(name) {
+            let cookieValue = null;
+            if (document.cookie && document.cookie !== '') {
+                const cookies = document.cookie.split(';');
+                for (let i = 0; i < cookies.length; i++) {
+                    const cookie = cookies[i].trim();
+                    if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                        cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                        break;
+                    }
+                }
+            }
+            return cookieValue;
+        }
+
+        const csrftoken = getCookie('csrftoken');
+
+        function addMessage(text, isUser) {
+            messageCount++;
+
+            const messageRow = document.createElement('div');
+            messageRow.className = 'message w-full border-b border-[#2A2B32]/60 ' + (isUser ? 'bg-[#343541]' : 'bg-[#444654]');
+
+            const wrapper = document.createElement('div');
+            wrapper.className = 'mx-auto flex w-full max-w-3xl px-4 py-6 items-start';
+
+            const content = document.createElement('div');
+            content.className = 'max-w-[70%] whitespace-pre-wrap text-base leading-7 text-gray-100 px-4 py-3 rounded-xl border border-white/10 bg-white/10 shadow';
+
+            content.textContent = text;
+
+            if (isUser) {
+                // USER message → right side
+                wrapper.classList.add('justify-end'); // pushes everything to right
+
+                const avatar = document.createElement('div');
+                avatar.className = 'flex h-8 w-8 items-center justify-center rounded-full text-sm font-semibold text-white bg-emerald-500 ml-3';
+                avatar.textContent = 'You';
+
+                // Order: message first, then avatar (right side)
+                wrapper.appendChild(content);
+                wrapper.appendChild(avatar);
+            } else {
+                // BOT message → left side
+                wrapper.classList.add('justify-start'); // left alignment
+
+                const botAvatar = document.createElement('div');
+                botAvatar.className = 'flex h-8 w-8 items-center justify-center rounded-full bg-[#5436DA] text-white mr-3';
+                botAvatar.innerHTML = `
+                    <svg class="h-4 w-4" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M16 4L7 9v10l9 5 9-5V9l-9-5z" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                        <path d="M7 9l9 5 9-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                        <path d="M16 14v10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                    </svg>
+                `;
+
+                // Order: avatar first, then message (left side)
+                wrapper.appendChild(botAvatar);
+                wrapper.appendChild(content);
+            }
+
+            messageRow.appendChild(wrapper);
+            chatMessages.insertBefore(messageRow, typingIndicator);
+            chatMessages.scrollTop = chatMessages.scrollHeight;
+        }
+
+
+
+        function showTypingIndicator() {
+            typingIndicator.classList.remove('hidden');
+            chatMessages.scrollTop = chatMessages.scrollHeight;
+        }
+
+        function hideTypingIndicator() {
+            typingIndicator.classList.add('hidden');
+        }
+
+        function autoResize() {
+            userInput.style.height = 'auto';
+            userInput.style.height = Math.min(userInput.scrollHeight, 200) + 'px';
+        }
+
+        chatForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+
+            const message = userInput.value.trim();
+            if (!message) return;
+            if (!sessionId) {
+                console.error('Missing conversation id.');
+                return;
+            }
+
+            addMessage(message, true);
+            userInput.value = '';
+            autoResize();
+
+            showTypingIndicator();
+
+            try {
+                const response = await fetch(chatEndpoint || '/chat/', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRFToken': csrftoken,
+                    },
+                    body: JSON.stringify({ message, conversation_id: sessionId })
+                });
+
+                const data = await response.json();
+                if (response.status === 401) {
+                    hideTypingIndicator();
+                    const nextUrl = `${window.location.pathname}${window.location.search}`;
+                    window.location.href = `/login/?next=${encodeURIComponent(nextUrl)}`;
+                    return;
+                }
+                hideTypingIndicator();
+
+                if (response.ok) {
+                    addMessage(data.response, false);
+                    if (data.conversation_id) {
+                        sessionId = String(data.conversation_id);
+                        chatForm.dataset.sessionId = sessionId;
+                    }
+                    if (data.conversation_title && headerTitle) {
+                        headerTitle.textContent = data.conversation_title;
+                    }
+                    if (data.conversation_id) {
+                        const conversationLink = document.querySelector(`[data-session-id="${data.conversation_id}"]`);
+                        if (conversationLink) {
+                            const titleEl = conversationLink.querySelector('.conversation-title');
+                            if (titleEl && data.conversation_title) {
+                                titleEl.textContent = data.conversation_title;
+                            }
+                            const timestampEl = conversationLink.querySelector('.conversation-timestamp');
+                            if (timestampEl) {
+                                const now = new Date();
+                                timestampEl.textContent = now.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+                            }
+                            const parent = conversationLink.parentElement;
+                            if (parent && parent.firstElementChild !== conversationLink) {
+                                parent.prepend(conversationLink);
+                            }
+                        }
+                    }
+                } else {
+                    addMessage('Error: ' + (data.error || 'Something went wrong'), false);
+                }
+            } catch (error) {
+                hideTypingIndicator();
+                addMessage('Error: Unable to connect to the server', false);
+            }
+        });
+
+        userInput.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                chatForm.dispatchEvent(new Event('submit'));
+            }
+        });
+
+        userInput.addEventListener('input', autoResize);
+        window.addEventListener('load', autoResize);
+    </script>
+</body>
+</html>

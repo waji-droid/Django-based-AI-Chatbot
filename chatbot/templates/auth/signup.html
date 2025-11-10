@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sign up | ChatGPT Style Chat</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="min-h-screen bg-[#050509] text-gray-100">
+    <div class="flex min-h-screen items-center justify-center px-4 py-12">
+        <div class="w-full max-w-md space-y-8 rounded-2xl border border-white/10 bg-gradient-to-b from-[#1F1F24] to-[#0F0F12] p-8 shadow-2xl">
+            <div class="space-y-3 text-center">
+                <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[#5436DA]/20 text-[#5436DA]">
+                    <svg class="h-6 w-6" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M16 4L7 9v10l9 5 9-5V9l-9-5z" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                        <path d="M7 9l9 5 9-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                        <path d="M16 14v10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                    </svg>
+                </div>
+                <h1 class="text-2xl font-semibold">Create your account</h1>
+                <p class="text-sm text-gray-400">Sign up to sync your conversations and pick up where you left off.</p>
+            </div>
+
+            {% if messages %}
+                <div class="space-y-2">
+                    {% for message in messages %}
+                        <div class="rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-sm text-gray-200">
+                            {{ message }}
+                        </div>
+                    {% endfor %}
+                </div>
+            {% endif %}
+
+            <form method="post" class="space-y-5">
+                {% csrf_token %}
+
+                {% if form.non_field_errors %}
+                    <div class="rounded-xl border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-200">
+                        {{ form.non_field_errors }}
+                    </div>
+                {% endif %}
+
+                <div class="space-y-2">
+                    <label for="id_username" class="text-sm font-medium text-gray-300">Username</label>
+                    {{ form.username }}
+                    {% if form.username.errors %}
+                        <p class="text-xs text-red-400">{{ form.username.errors|striptags }}</p>
+                    {% endif %}
+                </div>
+
+                <div class="space-y-2">
+                    <label for="id_password1" class="text-sm font-medium text-gray-300">Password</label>
+                    {{ form.password1 }}
+                    {% if form.password1.errors %}
+                        <p class="text-xs text-red-400">{{ form.password1.errors|striptags }}</p>
+                    {% endif %}
+                </div>
+
+                <div class="space-y-2">
+                    <label for="id_password2" class="text-sm font-medium text-gray-300">Confirm password</label>
+                    {{ form.password2 }}
+                    {% if form.password2.errors %}
+                        <p class="text-xs text-red-400">{{ form.password2.errors|striptags }}</p>
+                    {% endif %}
+                </div>
+
+                <button type="submit" class="flex w-full items-center justify-center rounded-xl bg-[#5436DA] px-4 py-3 text-sm font-semibold text-white transition hover:bg-[#4328c1] focus:outline-none focus:ring-2 focus:ring-[#5436DA]/60">
+                    Create account
+                </button>
+            </form>
+
+            <p class="text-center text-sm text-gray-400">
+                Already have an account?
+                <a href="{% url 'login' %}" class="font-semibold text-[#19C37D] hover:text-[#0BAA65]">Log in</a>
+            </p>
+        </div>
+    </div>
+</body>
+</html>
+
